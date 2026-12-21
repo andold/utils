@@ -1590,6 +1590,7 @@ public class ChromeDriverWrapper extends ChromeDriver {
 
 					if (data.loading != null && isDisplayed(data.loading, Duration.ZERO)) {
 						sizex = Math.min(max, sizex + 1);
+						log.info("{} 『loading::{}/{}』navigate(..., 『{}』) - 로딩 중, 기다립니다 (link/mouseHover)", Utility.indentMiddle(), cx, sizex, data);
 						Utility.sleep(1000);
 						continue;
 					}
@@ -1640,6 +1641,7 @@ public class ChromeDriverWrapper extends ChromeDriver {
 
 				if (data.loading != null && isDisplayed(data.loading, Duration.ZERO)) {
 					sizex = Math.min(DEFAULT_TIMEOUT_DURATION_LONG.getSeconds(), sizex + 1);
+					log.info("{} 『loading::{}/{}』navigate(..., 『{}』) - 로딩 중, 기다립니다", Utility.indentMiddle(), cx, sizex, data);
 				}
 				
 				Utility.sleep(1000);
