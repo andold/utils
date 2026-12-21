@@ -30,7 +30,7 @@ import lombok.extern.slf4j.Slf4j;
 public class ChromeDriverWrapper extends ChromeDriver {
 	private static final int PAUSE = 100;
 	private static final Duration DEFAULT_TIMEOUT_DURATION = Duration.ofSeconds(8);
-	private static final Duration DEFAULT_TIMEOUT_DURATION_LONG = Duration.ofSeconds(60);
+	private static final Duration DEFAULT_TIMEOUT_DURATION_LONG = Duration.ofSeconds(120);
 	private WebDriverWait wait;
 
 	@Data
@@ -48,7 +48,12 @@ public class ChromeDriverWrapper extends ChromeDriver {
 		public By mouseHover;
 
 		public String url;
+
+		//	loading이 iframe 안에 있으면 loadingFrame으로 지정한다. loadingClick은 loading이 보일 때 누를 요소(팝업 닫기 등)
+		public By loadingFrame;
 		public By loading;
+		public By loadingClick;
+
 		public Navigate expected;
 		
 		@Override
@@ -60,8 +65,14 @@ public class ChromeDriverWrapper extends ChromeDriver {
 			if (link != null) {
 				string += ", link";
 			}
+			if (mouseHover != null) {
+				string += ", mouse";
+			}
 			if (url != null) {
 				string += ", url";
+			}
+			if (loading != null) {
+				string += ", loading";
 			}
 			if (expected != null) {
 				string += (", " + expected.title);
@@ -1531,11 +1542,7 @@ public class ChromeDriverWrapper extends ChromeDriver {
 	}
 
 	private boolean isIdentified(By identifierFrame, By identifier, By identifierNot) {
-		switchTo().defaultContent();
-		if (identifierFrame != null) {
-			frame(identifierFrame, Duration.ZERO);
-			log.debug("{} isIdentified(..., ...) - 『{}』", Utility.indentMiddle(), getTextEscape(By.xpath("//body"), Duration.ZERO, 32));
-		}
+		switchToFrame(identifierFrame);
 		if (!isDisplayed(identifier, Duration.ZERO)) {
 			return false;
 		}
@@ -1552,6 +1559,65 @@ public class ChromeDriverWrapper extends ChromeDriver {
 		return true;
 	}
 
+	//	기본 문서로 돌아간 뒤, by가 있으면 그 frame 안으로 들어간다.
+	private void switchToFrame(By by) {
+		switchTo().defaultContent();
+		if (by == null) {
+			return;
+		}
+
+		frame(by, Duration.ZERO);
+		log.debug("{} switchToFrame(『{}』) - 『{}』", Utility.indentMiddle(), by, getTextEscape(By.xpath("//body"), Duration.ZERO, 32));
+	}
+
+	//	identifierFrame과 상관없이 loadingFrame에서 찾는다. loadingFrame이 없으면 기본 문서에서 찾는다.
+	private boolean isLoading(Navigate data) {
+		if (data.loading == null) {
+			return false;
+		}
+
+		switchToFrame(data.loadingFrame);
+		return isDisplayed(data.loading, Duration.ZERO);
+	}
+
+	//	isLoading()이 true를 돌려준 직후에 부른다. loadingClick은 loading과 같은 frame에서 찾는다.
+	private void waitLoading(Navigate data, String step, long cx, long sizex) {
+		log.info("{} 『loading::{}/{}』navigate(..., 『{}』) - 로딩 중, 기다립니다 ({})", Utility.indentMiddle(), cx, sizex, data, step);
+		if (data.loadingClick != null) {
+			click(data.loadingClick);
+		}
+		Utility.sleep(1000);
+	}
+
+	//	linkFrame에서 by(link 또는 mouseHover)가 보일 때까지 기다리고 linkFrame으로 전환해 둔다. 기다리는 중에 이미 도착해 있으면 true
+	private boolean waitLink(Navigate data, By by, String step) {
+		boolean identified = false;
+		for (long cx = 0, sizex = DEFAULT_TIMEOUT_DURATION.getSeconds(); cx < sizex; cx++) {
+			if (isIdentified(data.identifierFrame, data.identifier, data.identifierNot)) {
+				identified = true;
+				break;
+			}
+
+			if (isLoading(data)) {
+				sizex = Math.min(DEFAULT_TIMEOUT_DURATION_LONG.getSeconds(), sizex + 1);
+				waitLoading(data, step, cx, sizex);
+				continue;
+			}
+
+			switchToFrame(data.linkFrame);
+			if (isDisplayed(by, Duration.ZERO)) {
+				break;
+			}
+
+			Utility.sleep(1000);
+
+			log.debug("{} 『{}::{}/{}』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), step, cx, sizex, data, getText(by, Duration.ZERO));
+		}
+
+		switchToFrame(data.linkFrame);
+		return identified;
+	}
+
 	public boolean navigate(Navigate data) {
 		log.debug("{} navigate(..., 『{}』)", Utility.indentStart(), data);
 		if (data == null) {
@@ -1562,6 +1628,7 @@ public class ChromeDriverWrapper extends ChromeDriver {
 		try {
 			log.debug("{} 『id』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), data, getText(data.identifier, Duration.ZERO));
 			if (isIdentified(data.identifierFrame, data.identifier, data.identifierNot)) {
+				switchToFrame(data.identifierFrame);
 				log.debug("{} 『ALREADY {}』 『id』navigate(..., 『{}』", Utility.indentEnd(), true, data);
 				return true;
 			}
@@ -1575,61 +1642,21 @@ public class ChromeDriverWrapper extends ChromeDriver {
 				log.debug("{} 『url』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), data, data.url);
 			}
 
-			if (data.link != null || data.mouseHover != null) {
-				switchTo().defaultContent();
-				if (data.linkFrame != null) {
-					frame(data.linkFrame, Duration.ZERO);
-					log.debug("{} 『linkFrame』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), data, Utility.indentMiddle(), getTextEscape(By.xpath("//body"), Duration.ZERO, 32));
-				}
-				log.debug("{} 『link』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), data, getText(data.link, Duration.ZERO));
-				log.debug("{} 『mouseHover』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), data, getText(data.mouseHover, Duration.ZERO));
-				for (long cx = 0, sizex = DEFAULT_TIMEOUT_DURATION.getSeconds(), max = DEFAULT_TIMEOUT_DURATION_LONG.getSeconds(); cx < sizex; cx++) {
-					if (isIdentified(data.identifierFrame, data.identifier, data.identifierNot)) {
-						break;
-					}
-
-					if (data.loading != null && isDisplayed(data.loading, Duration.ZERO)) {
-						sizex = Math.min(max, sizex + 1);
-						log.info("{} 『loading::{}/{}』navigate(..., 『{}』) - 로딩 중, 기다립니다 (link/mouseHover)", Utility.indentMiddle(), cx, sizex, data);
-						Utility.sleep(1000);
-						continue;
-					}
-					
-					switchTo().defaultContent();
-					if (data.linkFrame != null) {
-						frame(data.linkFrame, Duration.ZERO);
-						log.debug("{} 『linkFrame』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), data, Utility.indentMiddle(), getTextEscape(By.xpath("//body"), Duration.ZERO, 32));
-					}
-					if (data.link != null && isDisplayed(data.link, Duration.ZERO)) {
-						break;
-					}
-					if (data.mouseHover != null && isDisplayed(data.mouseHover, Duration.ZERO)) {
-						break;
-					}
-
-					Utility.sleep(1000);
-
-					log.debug("{} 『link::{}/{}』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), cx, sizex, data, getText(data.link, Duration.ZERO));
-					log.debug("{} 『mouseHover::{}/{}』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), cx, sizex, data, getText(data.mouseHover, Duration.ZERO));
-				}
-
-				switchTo().defaultContent();
-				if (data.linkFrame != null) {
-					frame(data.linkFrame, Duration.ZERO);
-					log.debug("{} 『linkFrame』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), data, Utility.indentMiddle(), getTextEscape(By.xpath("//body"), Duration.ZERO, 32));
-				}
-				log.debug("{} 『link』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), data, getText(data.link, Duration.ZERO));
-				log.debug("{} 『mouseHover』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), data, getText(data.mouseHover, Duration.ZERO));
-
-				log.debug("{} 『link』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), data, getText(data.link, Duration.ZERO));
-				if (data.link != null) {
+			if (data.link != null) {
+				if (waitLink(data, data.link, "link")) {
+					//	expected로 이동하고 보니 이미 도착해 있으면 다시 누르지 않는다.
+					log.debug("{} 『ALREADY {}』 『link』navigate(..., 『{}』) - 클릭 생략", Utility.indentMiddle(), true, data);
+				} else {
+					log.debug("{} 『link』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), data, getText(data.link, Duration.ZERO));
 					click(data.link);
+					log.debug("{} 『link』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), data, getText(data.link, Duration.ZERO));
 				}
-				log.debug("{} 『link』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), data, getText(data.link, Duration.ZERO));
+			}
+
+			if (data.mouseHover != null) {
+				waitLink(data, data.mouseHover, "mouseHover");
 				log.debug("{} 『mouseHover』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), data, getText(data.mouseHover, Duration.ZERO));
-				if (data.mouseHover != null) {
-					mouseHover(data.mouseHover);
-				}
+				mouseHover(data.mouseHover);
 				log.debug("{} 『mouseHover』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), data, getText(data.mouseHover, Duration.ZERO));
 			}
 
@@ -1639,15 +1666,19 @@ public class ChromeDriverWrapper extends ChromeDriver {
 					break;
 				}
 
-				if (data.loading != null && isDisplayed(data.loading, Duration.ZERO)) {
+				if (isLoading(data)) {
 					sizex = Math.min(DEFAULT_TIMEOUT_DURATION_LONG.getSeconds(), sizex + 1);
-					log.info("{} 『loading::{}/{}』navigate(..., 『{}』) - 로딩 중, 기다립니다", Utility.indentMiddle(), cx, sizex, data);
+					waitLoading(data, "identifier", cx, sizex);
+					continue;
 				}
-				
+
 				Utility.sleep(1000);
 
+				switchToFrame(data.identifierFrame);
 				log.debug("{} 『wait::{}/{}』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), cx, sizex, data, getText(data.identifier, Duration.ZERO));
 			}
+
+			switchToFrame(data.identifierFrame);
 			log.debug("{} 『wait』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), data, getText(data.identifier, Duration.ZERO));
 
 			log.debug("{} 『SUCCESS::{}』 navigate(..., 『{}』)", Utility.indentEnd(), true, data);
