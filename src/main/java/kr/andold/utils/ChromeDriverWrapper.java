@@ -1660,7 +1660,7 @@ public class ChromeDriverWrapper extends ChromeDriver {
 				log.debug("{} 『mouseHover』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), data, getText(data.mouseHover, Duration.ZERO));
 			}
 
-			log.debug("{} 『wait』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), data, getText(data.identifier, Duration.ZERO));
+			log.debug("{} 『wait』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), data, getTextEscape(data.identifier, Duration.ZERO, 32, 16));
 			for (long cx = 0, sizex = DEFAULT_TIMEOUT_DURATION.getSeconds(); cx < sizex; cx++) {
 				if (isIdentified(data.identifierFrame, data.identifier, data.identifierNot)) {
 					break;
@@ -1675,11 +1675,11 @@ public class ChromeDriverWrapper extends ChromeDriver {
 				Utility.sleep(1000);
 
 				switchToFrame(data.identifierFrame);
-				log.debug("{} 『wait::{}/{}』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), cx, sizex, data, getText(data.identifier, Duration.ZERO));
+				log.debug("{} 『wait::{}/{}』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), cx, sizex, data, getTextEscape(data.identifier, Duration.ZERO, 32, 16));
 			}
 
 			switchToFrame(data.identifierFrame);
-			log.debug("{} 『wait』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), data, getText(data.identifier, Duration.ZERO));
+			log.debug("{} 『wait』navigate(..., 『{}』) - 『{}』", Utility.indentMiddle(), data, getTextEscape(data.identifier, Duration.ZERO, 32, 16));
 
 			log.debug("{} 『SUCCESS::{}』 navigate(..., 『{}』)", Utility.indentEnd(), true, data);
 			return true;
