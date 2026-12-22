@@ -155,8 +155,9 @@ public class ChromeDriverWrapper extends ChromeDriver {
 		long started = System.currentTimeMillis();
 		long end = started + milli;
 
+		//	milli가 0 이하여도 한 번은 찾는다. 끝내 못 찾으면 마지막 예외(보통 NoSuchElementException)를 던진다.
 		Exception previous = null;
-		while (System.currentTimeMillis() < end) {
+		for (;;) {
 			try {
 				WebElement e = super.findElement(xpath);
 
@@ -164,6 +165,10 @@ public class ChromeDriverWrapper extends ChromeDriver {
 				return e;
 			} catch (Exception e) {
 				previous = e;
+			}
+
+			if (System.currentTimeMillis() >= end) {
+				break;
 			}
 			Utility.sleep(PAUSE);
 		}
@@ -644,9 +649,10 @@ public class ChromeDriverWrapper extends ChromeDriver {
 		}
 	}
 
+	//	timeout은 밀리초. 0이면 기다리지 않고 한 번만 찾는다.
 	public void setText(By by, String text, int timeout) {
 		try {
-			WebElement e = findElement(by, timeout);
+			WebElement e = findElement(by, Duration.ofMillis(timeout));
 			if (e == null) {
 				return;
 			}
@@ -654,6 +660,8 @@ public class ChromeDriverWrapper extends ChromeDriver {
 			JavascriptExecutor jsExecutor = (JavascriptExecutor)this;
 			jsExecutor.executeScript("arguments[0].innerHTML = \"" + text + "\"", e);
 		} catch (Exception e) {
+			//	Selenium 예외 메시지는 여러 줄이고 길어서 앞부분만 남긴다.
+			log.warn("{} setText(『{}』, 『{}』, {}) - 『{}』 『{}』", Utility.indentMiddle(), by, Utility.ellipsisEscape(text, 16), timeout, e.getClass().getSimpleName(), Utility.ellipsisEscape(e.getMessage(), 64));
 		}
 	}
 
