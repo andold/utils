@@ -998,10 +998,12 @@ public class ChromeDriverWrapper extends ChromeDriver {
 		long started = System.currentTimeMillis();
 
 		try {
-			boolean result = Pattern.compile(pattern).matcher(getText(by, duration)).find();
+			//	getText(by, duration)은 요소가 없으면 "NaN"을 돌려주므로 쓰지 않는다. 요소가 없으면 예외로 빠져 false가 된다.
+			String text = findElement(by, duration).getText();
+			boolean result = Pattern.compile(pattern).matcher(text).find();
 
 			log.trace("{} 『{}』 match(..., 『{}』) - {}", Utility.indentEnd(), result, pattern, Utility.toStringPastTimeReadable(started));
-			return true;
+			return result;
 		} catch (Exception e) {
 		}
 
